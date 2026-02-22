@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Mobile Maze</title>
+<style>
+  body { margin:0; overflow:hidden; touch-action:none; }
+  canvas { display:block; }
+  #info { position:absolute; top:10px; left:10px; color:white; font-family:sans-serif; font-size:18px; }
+  #joystick {
+    position:absolute; bottom:20px; left:20px;
+    width:100px; height:100px;
+    border-radius:50%; background: rgba(255,255,255,0.2);
+    touch-action:none;
+  }
+</style>
+</head>
+<body>
+<div id="info">Reach the red goal!</div>
+<div id="joystick"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/PointerLockControls.js"></script>
+
+<script>
+let scene, camera, renderer, controls;
+let maze=[], mazeSize=11, walls=[], goal;
+
+// Touch movement
+let moveX=0, moveZ=0;
+const joystick = document.getElementById('joystick');
+
+joystick.addEventListener('touchstart', e=>e.preventDefault());
+joystick.addEventListener('touchmove', e=>{
+  const rect = joystick.getBoundingClientRect();
+  const touch = e.touches[0];
+  moveX = (touch.clientX-(rect.left+rect.width/2))/50;
+  moveZ = (touch.clientY-(rect.top+rect.height/2))/50;
+});
+joystick.addEventListener('touchend', e=>{ moveX=0; moveZ=0; });
+
+init();
+animate();
+
+function init(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x222222);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  const light = new THREE.DirectionalLight(0xffffff,1);
+  light.position.set(10,20,10); scene.add(light);
+  scene.add(new THREE.AmbientLight(0x404040));
+
+  // Floor
+  const floorGeo = new THREE.PlaneGeometry(mazeSize*2, mazeSize*2);
+  const floorMat = new THREE.MeshPhongMaterial({color:0x888888});
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x=-Math.PI/2; scene.add(floor);
+
+  generateMaze(); drawMaze();
+
+  // Goal
+  const goalGeo = new THREE.SphereGeometry(0.3,16,16);
+  const goalMat = new THREE.MeshBasicMaterial({color:0xff0000});
+  goal = new THREE.Mesh(goalGeo,goalMat);
+  goal.position.set(mazeSize-1,0.3,mazeSize-1); scene.add(goal);
+
+  // PointerLockControls
+  controls = new THREE.PointerLockControls(camera,document.body);
+  document.body.addEventListener('click',()=>controls.lock());
+  camera.position.set(0.5,1,0.5);
+
+  // Swipe to look
+  let startX, startY;
+  document.addEventListener('touchstart', e=>{
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+  });
+  document.addEventListener('touchmove', e=>{
+    if(!controls.isLocked) return;
+    const dx = e.touches[0].clientX-startX;
+    const dy = e.touches[0].clientY-startY;
+    camera.rotation.y -= dx*0.002;
+    camera.rotation.x -= dy*0.002;
+    camera.rotation.x=Math.max(-Math.PI/2,Math.min(Math.PI/2,camera.rotation.x));
+    startX=e.touches[0].clientX;
+    startY=e.touches[0].clientY;
+  });
+
+  window.addEventListener('resize',()=>{
+    camera.aspect=window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth,window.innerHeight);
+  });
+}
+
+function generateMaze(){
+  maze = Array.from({length:mazeSize},()=>Array(mazeSize).fill(true));
+  function carve(x,z){
+    maze[x][z]=false;
+    const dirs=[0,1,2,3].sort(()=>Math.random()-0.5);
+    for(const dir of dirs){
+      let nx=x,nz=z;
+      if(dir===0) nx+=2;
+      if(dir===1) nx-=2;
+      if(dir===2) nz+=2;
+      if(dir===3) nz-=2;
+      if(nx>=0 && nz>=0 && nx<mazeSize && nz<mazeSize && maze[nx][nz]){
+        maze[(x+nx)/2|0][(z+nz)/2|0]=false;
+        carve(nx,nz);
+      }
+    }
+  }
+  carve(0,0);
+}
+
+function drawMaze(){
+  const wallGeo = new THREE.BoxGeometry(1,2,1);
+  const wallMat = new THREE.MeshPhongMaterial({color:0x555555});
+  for(let x=0;x<mazeSize;x++){
+    for(let z=0;z<mazeSize;z++){
+      if(maze[x][z]){
+        const wall=new THREE.Mesh(wallGeo,wallMat);
+        wall.position.set(x,1,z); scene.add(wall); walls.push(wall);
+      }
+    }
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(controls.isLocked){
+    controls.moveRight(moveX*0.05);
+    controls.moveForward(-moveZ*0.05);
+  }
+  if(camera.position.distanceTo(goal.position)<0.5){
+    document.getElementById('info').innerText="You reached the goal! 🎉";
+  }
+  renderer.render(scene,camera);
+}
+</script>
+</body>
+</html>
